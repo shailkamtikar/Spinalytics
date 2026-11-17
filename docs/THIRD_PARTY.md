@@ -33,6 +33,7 @@ Nothing here was copied as source into the repository: every item is installed a
 |---|---|---|
 | FastAPI, Starlette, Pydantic, Uvicorn | API | MIT, BSD-3-Clause |
 | NumPy, pandas, SciPy, scikit-learn, joblib | Statistics and model | BSD-3-Clause |
+| Pillow | Opens uploaded images for the measurement engine | MIT-CMU (HPND) |
 | slowapi | Rate limiting | MIT |
 | google-genai | Optional assistant client | Apache-2.0 |
 | pytest, httpx | Tests | MIT, BSD-3-Clause |

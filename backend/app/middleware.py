@@ -6,6 +6,9 @@ import json
 from app.config import get_settings
 
 
+IMAGE_PATHS = ("/api/measure-image", "/api/read-context")
+
+
 class SecurityHeadersMiddleware:
     HEADERS = [(b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer")]
 
@@ -39,7 +42,7 @@ class BodySizeLimitMiddleware:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         settings = get_settings()
-        limit = settings.max_image_body_bytes if scope.get("path") == "/api/extract-image" else settings.max_body_bytes
+        limit = settings.max_image_body_bytes if scope.get("path") in IMAGE_PATHS else settings.max_body_bytes
         declared = dict(scope["headers"]).get(b"content-length")
         if declared and declared.isdigit() and int(declared) > limit:
             return await self._reject(send, limit)

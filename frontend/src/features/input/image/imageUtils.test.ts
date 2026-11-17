@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Catalog, ExtractedImage } from '../../../api/client'
-import { buildImageRequest, checkImage, mergePerson } from './imageUtils'
+import type { Catalog, MeasuredImage, ReadContext } from '../../../api/client'
+import { buildImageRequest, checkImage, combine, mergePerson } from './imageUtils'
 
 const catalog = {
   features: [
@@ -10,7 +10,8 @@ const catalog = {
     { column: 'heavy_lifting_occupation', target_type: 'person', unit: '0/1', min_supported: 0, max_supported: 1 },
   ],
 } as unknown as Catalog
-const extracted: ExtractedImage = { is_spine: true, kind: 'report', summary: '', measurements: { L3_vertebral_body_width_mm: 46 }, person: {}, found: 1, ignored: 0 }
+const measured = (m: Record<string, number>): MeasuredImage => ({ width: 10, height: 10, views: [], measurements: m, found: Object.keys(m).length, issues: [], elapsed_ms: 1 })
+const context = (m: Record<string, number>, person: Record<string, number> = {}): ReadContext => ({ is_spine: true, kind: 'report', summary: '', person, measurements: m, found: Object.keys(m).length })
 
 describe('image input', () => {
   it('rejects files that are not images or are too big', () => {
@@ -19,21 +20,36 @@ describe('image input', () => {
     expect(checkImage({ type: 'image/png', size: 1000 })).toBeNull()
   })
 
-  it('lets typed values win over values read from the image', () => {
-    const { next, filled } = mergePerson({ height_cm: '170' }, { height_cm: 181.7, weight_kg: 80.2 })
-    expect(next).toEqual({ height_cm: '170', weight_kg: '80.2' })
-    expect(filled).toEqual(['weight'])
+  it('lets typed values win over values read from the report', () => {
+    const { next, filled } = mergePerson({ height_cm: '170' }, { height_cm: 181.7, weight_kg: 80.2, smoker: 0 })
+    expect(next).toEqual({ height_cm: '170', weight_kg: '80.2', smoker: '0' })
+    expect(filled).toEqual(['weight', 'smoking'])
+  })
+
+  it('uses the first image for overlapping values and adds what only the second one measured', () => {
+    const c = combine([{ measured: measured({ a: 1, b: 2 }), context: null }, { measured: measured({ b: 9, c: 3 }), context: null }])
+    expect(c.measurements).toEqual({ a: 1, b: 2, c: 3 })
+    expect(c.overlap).toBe(1)
+    expect(c.measuredCount).toBe(3)
+  })
+
+  it('uses printed numbers only where no image measured the value', () => {
+    const c = combine([{ measured: measured({ a: 1 }), context: context({ a: 5, z: 7 }) }])
+    expect(c.measurements).toEqual({ a: 1, z: 7 })
+    expect(c.printedCount).toBe(1)
   })
 
   it('builds an image request with the context fields and a computed BMI', () => {
-    const { request, notes } = buildImageRequest(extracted, { height_cm: '180', weight_kg: '81', heavy_lifting_occupation: '1' }, catalog)
+    const c = combine([{ measured: measured({ L3_vertebral_body_width_mm: 46 }), context: null }])
+    const { request, notes } = buildImageRequest(c, { height_cm: '180', weight_kg: '81', heavy_lifting_occupation: '1' }, catalog)
     expect(request.source).toBe('image')
     expect(request.person).toEqual({ height_cm: 180, weight_kg: 81, heavy_lifting_occupation: 1, bmi: 25 })
     expect(request.measurements).toEqual({ L3_vertebral_body_width_mm: 46 })
-    expect(notes[0]).toMatch(/1 values were read/)
+    expect(notes[0]).toMatch(/1 values were measured from the picture pixels/)
   })
 
   it('never invents a BMI when one input is missing', () => {
-    expect(buildImageRequest(extracted, { height_cm: '180' }, catalog).request.person).toEqual({ height_cm: 180 })
+    const c = combine([{ measured: measured({ a: 1 }), context: null }])
+    expect(buildImageRequest(c, { height_cm: '180' }, catalog).request.person).toEqual({ height_cm: 180 })
   })
 })

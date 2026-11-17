@@ -27,7 +27,7 @@ export function TopBar() {
       animate={{ y: hidden ? '-100%' : 0 }}
       transition={{ duration: 0.35, ease: EASE }}
     >
-      <div className="mx-auto flex max-w-[1360px] items-center gap-4 px-6 py-3 lg:px-10">
+      <div className="mx-auto flex max-w-[1360px] items-center gap-4 px-6 py-3 max-sm:gap-2 max-sm:px-4 lg:px-10">
         <div className="mr-auto flex items-baseline gap-3">
           <Link to="/" className="font-display text-2xl leading-none">
             Spinalytics
