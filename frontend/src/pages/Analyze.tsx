@@ -6,6 +6,7 @@ import { ErrorPanel } from '../components/feedback/Feedback'
 import { EASE, RevealWords } from '../components/fx'
 import { Label } from '../components/ui'
 import { CsvUpload } from '../features/input/csv/CsvUpload'
+import { ImageUpload } from '../features/input/image/ImageUpload'
 import { ManualForm } from '../features/input/manual/ManualForm'
 import { useCatalog } from '../features/input/requestUtils'
 import { ReviewPanel } from '../features/input/ReviewPanel'
@@ -13,10 +14,11 @@ import { SampleCasePicker } from '../features/input/SampleCasePicker'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { useAnalysisStore } from '../state/analysisStore'
 
-type Tab = 'sample' | 'csv' | 'manual'
+type Tab = 'sample' | 'csv' | 'image' | 'manual'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'sample', label: 'Sample case' },
   { id: 'csv', label: 'CSV upload' },
+  { id: 'image', label: 'Image or report' },
   { id: 'manual', label: 'Manual entry' },
 ]
 
@@ -38,6 +40,7 @@ export default function Analyze() {
   const [pending, setPending] = useState<Pending | null>(null)
 
   const onCsv = useCallback((request: AnalyzeRequest | null, notes: string[]) => setPending(request ? { request, notes, blockers: [] } : null), [])
+  const onImage = useCallback((request: AnalyzeRequest | null, notes: string[], blockers: string[]) => setPending(request ? { request, notes, blockers } : null), [])
   const onManual = useCallback((request: AnalyzeRequest, notes: string[], blockers: string[]) => setPending({ request, notes, blockers }), [])
   const onSample = useCallback((c: SampleCase) => setPending({ request: c.request, notes: c.incomplete_note ? [c.incomplete_note] : [], blockers: [] }), [])
 
@@ -59,7 +62,7 @@ export default function Analyze() {
       <h1 className="mt-4 text-5xl">
         <RevealWords parts={[{ text: 'Bring in a' }, { text: 'spine', accent: true }, { text: '.' }]} />
       </h1>
-      <p className="mt-4 max-w-prose text-muted">Choose how to provide measurements. Every route ends in the same review step before anything is analysed.</p>
+      <p className="mt-4 max-w-prose text-muted">Choose how to provide measurements: a sample case, a CSV, a photo or screenshot of a spine MRI or report, or manual entry. Every route ends in the same review step before anything is analysed.</p>
       {notice && (
         <p role="status" className="mt-4 text-sm text-review">
           ◐ {notice}
@@ -89,6 +92,7 @@ export default function Analyze() {
         {tab !== 'sample' && catalogError && <ErrorPanel error={catalogError as never} onRetry={retry} />}
         {tab !== 'sample' && !catalog && !catalogError && <p role="status" className="font-mono text-sm text-muted">Loading the measurement catalog…</p>}
         {tab === 'csv' && catalog && <CsvUpload catalog={catalog} onChange={onCsv} />}
+        {tab === 'image' && catalog && <ImageUpload catalog={catalog} onChange={onImage} />}
         {tab === 'manual' && catalog && <ManualForm catalog={catalog} onChange={onManual} />}
       </motion.div>
 

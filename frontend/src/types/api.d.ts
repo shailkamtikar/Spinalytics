@@ -152,7 +152,7 @@ export interface components {
              * @default manual
              * @enum {string}
              */
-            source: "manual" | "csv" | "sample";
+            source: "manual" | "csv" | "sample" | "image";
             units?: components["schemas"]["Units"];
             person?: components["schemas"]["PersonInput"];
             /** Measurements */

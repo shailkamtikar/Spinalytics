@@ -58,7 +58,7 @@ class AnalyzeRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    source: Literal["manual", "csv", "sample"] = "manual"
+    source: Literal["manual", "csv", "sample", "image"] = "manual"
     units: Units = Field(default_factory=Units)
     person: PersonInput = Field(default_factory=PersonInput)  # type: ignore[valid-type]
     measurements: dict[str, Any] = Field(default_factory=dict)

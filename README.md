@@ -2,7 +2,7 @@
 
 Explainable spinal-measurement analysis and vertebral anomaly localization, built on **synthetic data**.
 
-Give it spinal measurements (a sample case, a CSV file, or typed values) and it compares every vertebra, disc and regional angle with a reference, marks the levels that stand out on a 3D spine and in a table, adds a separate whole-pattern model score, and says plainly when it cannot answer. An optional, strictly scoped AI assistant can explain a result in words.
+Give it spinal measurements (a sample case, a CSV file, typed values, or an image of a spine MRI or report plus a few context questions such as age, lifting and past injury; the image reader copies printed numbers and does not measure pixels) and it compares every vertebra, disc and regional angle with a reference, marks the levels that stand out on a 3D spine and in a table, adds a separate whole-pattern model score, and says plainly when it cannot answer. An optional, strictly scoped AI assistant can explain a result in words.
 
 > **Educational and research prototype. Not a medical device.** The reference, the model and every sample case come from a random generator. Nothing here says anything about real people, and nothing is a diagnosis.
 
