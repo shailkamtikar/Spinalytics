@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     allowed_origins: str = "http://localhost:5173"  # comma-separated; no wildcard
     max_body_bytes: int = 256 * 1024
+    max_image_body_bytes: int = 6 * 1024 * 1024  # only the image-reading route accepts a body this large
     analyze_rate_limit: str = "30/minute"  # per client IP
     ai_rate_limit: str = "15/minute"  # reserved for the optional AI route
 

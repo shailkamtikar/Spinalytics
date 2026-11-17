@@ -129,4 +129,17 @@ export interface AskAnswer {
 export const askResult = (question: string, history: AskTurn[], result: AnalyzeResponse) =>
   request<AskAnswer>('/api/ask-result', { method: 'POST', body: JSON.stringify({ question, history: history.slice(-6), result }) }, 75_000)
 
+export interface ExtractedImage {
+  is_spine: boolean
+  kind: 'mri' | 'report' | 'other'
+  summary: string
+  measurements: Record<string, number>
+  person: Record<string, number>
+  found: number
+  ignored: number
+}
+/** Sends one image to the image reader (Gemini). Only called when the user presses the button. */
+export const extractImage = (imageBase64: string) =>
+  request<ExtractedImage>('/api/extract-image', { method: 'POST', body: JSON.stringify({ image_base64: imageBase64 }) }, 110_000)
+
 export const analyze = (body: AnalyzeRequest) => request<AnalyzeResponse>('/api/analyze', { method: 'POST', body: JSON.stringify(body) })

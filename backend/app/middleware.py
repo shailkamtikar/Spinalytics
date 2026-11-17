@@ -38,7 +38,8 @@ class BodySizeLimitMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        limit = get_settings().max_body_bytes
+        settings = get_settings()
+        limit = settings.max_image_body_bytes if scope.get("path") == "/api/extract-image" else settings.max_body_bytes
         declared = dict(scope["headers"]).get(b"content-length")
         if declared and declared.isdigit() and int(declared) > limit:
             return await self._reject(send, limit)

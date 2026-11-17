@@ -79,7 +79,7 @@ function LevelRow({ level, values, onChange, startOpen }: { level: RegionGroup['
   )
 }
 
-function PersonSection({ fields, values, onChange }: { fields: CatalogFeature[]; values: Record<string, string>; onChange: (c: string, v: string) => void }) {
+export function PersonSection({ fields, values, onChange }: { fields: CatalogFeature[]; values: Record<string, string>; onChange: (c: string, v: string) => void }) {
   return (
     <section aria-labelledby="person-title" className="mt-10">
       <h3 id="person-title" className="text-2xl">Person details <span className="text-muted">(all optional)</span></h3>
