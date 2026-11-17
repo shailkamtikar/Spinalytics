@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { analyze, type AnalyzeRequest, type AnalyzeResponse } from '../api/client'
 import { ApiError } from '../api/errors'
+import type { ScanEvidence } from '../features/input/image/evidence'
 
 export interface AssistantMessage {
   role: 'user' | 'assistant'
@@ -14,6 +15,8 @@ export const WAKING_AFTER_MS = 4000
 
 interface AnalysisState {
   input: AnalyzeRequest | null
+  /** The uploaded scan with its outlines, when the input came from images. Memory only. */
+  evidence: ScanEvidence | null
   result: AnalyzeResponse | null
   selectedLevel: string | null
   status: AnalysisStatus
@@ -21,7 +24,7 @@ interface AnalysisState {
   /** The assistant conversation about the current result; cleared with it. Memory only. */
   messages: AssistantMessage[]
   addMessage: (m: AssistantMessage) => void
-  run: (request: AnalyzeRequest) => Promise<boolean>
+  run: (request: AnalyzeRequest, evidence?: ScanEvidence) => Promise<boolean>
   selectLevel: (level: string | null) => void
   reset: () => void
 }
@@ -29,15 +32,16 @@ interface AnalysisState {
 /** Memory only: nothing here is written to localStorage, sessionStorage or IndexedDB. */
 export const useAnalysisStore = create<AnalysisState>((set, get) => ({
   input: null,
+  evidence: null,
   result: null,
   selectedLevel: null,
   status: 'idle',
   error: null,
   messages: [],
   addMessage: (m) => set((s) => ({ messages: [...s.messages, m] })),
-  async run(request) {
+  async run(request, evidence) {
     if (get().status === 'loading' || get().status === 'waking') return false // ignore double clicks
-    set({ input: request, status: 'loading', error: null, result: null, selectedLevel: null, messages: [] })
+    set({ input: request, evidence: evidence ?? null, status: 'loading', error: null, result: null, selectedLevel: null, messages: [] })
     const timer = setTimeout(() => {
       if (get().status === 'loading') set({ status: 'waking' })
     }, WAKING_AFTER_MS)
@@ -53,5 +57,5 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
     }
   },
   selectLevel: (level) => set({ selectedLevel: level }),
-  reset: () => set({ input: null, result: null, selectedLevel: null, status: 'idle', error: null, messages: [] }),
+  reset: () => set({ input: null, evidence: null, result: null, selectedLevel: null, status: 'idle', error: null, messages: [] }),
 }))

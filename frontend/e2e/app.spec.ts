@@ -158,3 +158,43 @@ test('clicking a part in the 3D spine opens its panel beside the figure and keep
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('level-overview')).toBeVisible()
 })
+
+const SAMPLES = join(process.cwd(), 'public', 'samples')
+
+test('scan path: an MRI picture is measured from its pixels, then the scan is marked green, orange and red', async ({ page }) => {
+  await page.goto('/analyze')
+  await page.getByRole('tab', { name: 'Scan and report' }).click()
+  await page.getByRole('checkbox', { name: /read the report text with ai/i }).uncheck() // keeps the test off the network
+  await page.locator('#slot-0').setInputFiles(join(SAMPLES, 'mri_case2.png'))
+  await expect(page.getByTestId('measured-panel')).toContainText('204 of 204 values from the picture', { timeout: 30_000 })
+  await expect(page.getByTestId('present-count')).toHaveText('204')
+  await page.getByRole('button', { name: 'Analyse spine' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Unusual pattern detected' })).toBeVisible()
+  const marked = page.getByTestId('scan-marked')
+  await expect(marked).toBeVisible()
+  await expect(marked.locator('ul button').first()).toBeVisible() // at least one flagged level is listed
+  await expect(marked.getByRole('tab', { name: /coronal/i })).toBeVisible()
+})
+
+test('scan path: details read from a report fill the form and typed values win (reader mocked)', async ({ page }) => {
+  await page.route('**/api/read-context', (route) =>
+    route.fulfill({ json: { is_spine: true, kind: 'report', summary: 'A report.', person: { age_years: 67, sex_male: 1, heavy_lifting_occupation: 1, prior_spinal_injury: 1 }, measurements: {}, found: 0, ai_generated: true } }),
+  )
+  await page.goto('/analyze')
+  await page.getByRole('tab', { name: 'Scan and report' }).click()
+  await page.locator('#p-age_years').fill('70')
+  await page.locator('#slot-1').setInputFiles(join(SAMPLES, 'report_case2.png'))
+  await expect(page.getByText(/The report filled in:/)).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('#p-age_years')).toHaveValue('70') // typed value kept
+  await expect(page.locator('#p-prior_spinal_injury')).toHaveValue('1')
+  await expect(page.locator('#p-heavy_lifting_occupation')).toHaveValue('1')
+})
+
+test('scan path: a picture that is not a spine gets a clear message instead of numbers', async ({ page }) => {
+  await page.goto('/analyze')
+  await page.getByRole('tab', { name: 'Scan and report' }).click()
+  await page.getByRole('checkbox', { name: /read the report text with ai/i }).uncheck()
+  await page.locator('#slot-0').setInputFiles(join(process.cwd(), 'public', 'favicon.svg').replace('favicon.svg', 'samples/report_case1.png'))
+  await expect(page.getByText(/No spine pictures could be measured/)).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Analyse spine' })).toHaveCount(0)
+})

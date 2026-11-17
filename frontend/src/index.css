@@ -182,3 +182,8 @@ h3 {
     animation: none;
   }
 }
+
+/* a soft line that sweeps down a picture while it is being measured */
+.scan-sweep { background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--accent) 55%, transparent) 50%, transparent); animation: scan-sweep 1.4s ease-in-out infinite; }
+@keyframes scan-sweep { 0% { transform: translateY(-100%); } 100% { transform: translateY(420%); } }
+@media (prefers-reduced-motion: reduce) { .scan-sweep { animation: none; opacity: 0.4; } }

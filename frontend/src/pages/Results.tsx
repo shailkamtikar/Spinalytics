@@ -8,6 +8,7 @@ import { OVERALL_LABEL } from '../domain/wording'
 import { AskPanel } from '../features/assistant/AskPanel'
 import { FindingsTable } from '../features/results/FindingsTable'
 import { LevelPanel } from '../features/results/LevelPanel'
+import { ScanMarked } from '../features/results/ScanMarked'
 import { ModelPanel, ProvenancePanel, Summary } from '../features/results/Panels'
 import { statusMap, strongestFinding, useInfo } from '../features/results/selectors'
 import { SpineFigure } from '../features/spine3d/SpineFigure'
@@ -23,6 +24,7 @@ const chartFallback = <p role="status" className="font-mono text-sm text-muted">
 export default function Results() {
   useDocumentTitle('Results')
   const result = useAnalysisStore((s) => s.result)
+  const evidence = useAnalysisStore((s) => s.evidence)
   const selected = useAnalysisStore((s) => s.selectedLevel)
   const selectLevel = useAnalysisStore((s) => s.selectLevel)
   const { reference, model } = useInfo()
@@ -97,6 +99,12 @@ export default function Results() {
           <LevelPanel selected={selected} statuses={statuses} findings={findings} model={result.model} flagged={flagged} onSelect={selectLevel} />
         </aside>
       </section>
+
+      {evidence && (
+        <Reveal className="mt-14">
+          <ScanMarked result={result} evidence={evidence} selected={selected} onSelect={selectLevel} onOpenStage={bringStageIntoView} />
+        </Reveal>
+      )}
 
       <Reveal className="mt-12 grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">
