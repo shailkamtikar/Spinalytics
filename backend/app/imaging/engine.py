@@ -70,8 +70,8 @@ def _gray(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 def find_viewports(rgb: np.ndarray) -> list[tuple[int, int, int, int]]:
     """Large, mostly dark, neutral rectangles. Returned left to right, then top to bottom."""
     g, spread = _gray(rgb)
-    dark = (g < 60) & (spread < 30)
-    dark = ndi.binary_closing(dark, iterations=2)
+    dark = (g < 135) & (spread < 30)  # background and soft tissue; bone and the light page are brighter
+    dark = ndi.binary_opening(ndi.binary_closing(dark, iterations=2), iterations=3)  # opening cuts the thin anti-aliased rows that can join two neighbouring views
     lab, n = ndi.label(dark)
     out = []
     for i, sl in enumerate(ndi.find_objects(lab), start=1):
@@ -79,7 +79,7 @@ def find_viewports(rgb: np.ndarray) -> list[tuple[int, int, int, int]]:
             continue
         h, w = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
         fill = (lab[sl] == i).sum() / (h * w)
-        if min(h, w) >= 250 and fill >= 0.5:
+        if min(h, w) >= 250 and fill >= 0.4:
             out.append((sl[1].start, sl[0].start, sl[1].stop, sl[0].stop))
     return sorted(out, key=lambda b: (round(b[0] / 200), b[1]))
 
@@ -128,17 +128,16 @@ def _extreme_quad(pts: np.ndarray) -> np.ndarray:
     return best
 
 
-def _assign_corners(quad: np.ndarray, centre: np.ndarray, down: np.ndarray) -> np.ndarray | None:
-    """Order as SA, SP, IP, IA (superior/inferior, anterior = image left or right edge as seen) using the local spine direction."""
+def _assign_corners(quad: np.ndarray, centre: np.ndarray, down: np.ndarray) -> np.ndarray:
+    """Order as SA, SP, IP, IA: the two corners furthest along the local spine direction are the inferior ones; within each pair the left one comes first."""
     right = np.array([down[1], -down[0]])
-    out = [None] * 4
-    for p in quad:
-        u, v = float(np.dot(p - centre, right)), float(np.dot(p - centre, down))
-        slot = (0 if u < 0 else 1) if v < 0 else (3 if u < 0 else 2)
-        if out[slot] is not None:
-            return None
-        out[slot] = p
-    return np.array(out, dtype=float)
+    u = (quad - centre) @ right
+    v = (quad - centre) @ down
+    top = np.argsort(v)[:2]
+    bottom = np.argsort(v)[2:]
+    sa, sp = sorted(top, key=lambda k: u[k])
+    ia, ip = sorted(bottom, key=lambda k: u[k])
+    return quad[[sa, sp, ip, ia]].astype(float)
 
 
 def _fit_line(points: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
@@ -209,52 +208,70 @@ def _refine(g: np.ndarray, corners: np.ndarray, centre: np.ndarray) -> np.ndarra
     return np.array(out)
 
 
-def _is_sagittal(gs: np.ndarray) -> bool:
-    """A sagittal view also shows the cord and spinous processes as mid-grey bars; a coronal one does not."""
-    mid = (gs > 85) & (gs < 125)
-    mid = ndi.binary_opening(mid, structure=np.ones((3, 3)), iterations=1)
-    lab, n = ndi.label(mid)
-    if n == 0:
+def _compact(mask: np.ndarray, lab: np.ndarray, i: int) -> bool:
+    """Bodies are compact; spinal fluid, ribs and muscle bands are long and thin."""
+    ys, xs = np.nonzero(lab == i)
+    if xs.size < MIN_AREA:
         return False
-    areas = ndi.sum(mid, lab, range(1, n + 1))
-    return int((areas >= 120).sum()) >= 8
+    c = np.cov(np.stack([xs, ys]))
+    ev = np.linalg.eigvalsh(c)
+    return ev[0] > 0 and math.sqrt(ev[0] / ev[1]) >= 0.28
+
+
+def _kind(thetas: list[float]) -> str:
+    """A sagittal view bends a lot from one end plate to the next (kyphosis and lordosis, well over 60 degrees in total); a coronal view stays close to straight."""
+    bend = sum(abs((thetas[k + 1] - thetas[k] + 180.0) % 360.0 - 180.0) for k in range(len(thetas) - 1))
+    return "sagittal" if bend >= 60.0 else "coronal"
 
 
 def _measure_view(crop: np.ndarray, origin: tuple[int, int]) -> View | None:
     scale_cm = find_scale(crop)
     g, spread = _gray(crop)
-    g = np.where(spread > 30, 0.0, g)
+    coloured = ndi.binary_dilation(spread > 30, iterations=3)  # arrows, labels and the ruler, plus the smear JPEG leaves around them
+    g = np.where(coloured, 0.0, g)
     gs = ndi.gaussian_filter(g, 0.8)
     bright = gs[gs > 120]
     if bright.size < 2000:
         return None
-    kind = "sagittal" if _is_sagittal(gs) else "coronal"
-    view = View(kind, (origin[0], origin[1], origin[0] + crop.shape[1], origin[1] + crop.shape[0]), (scale_cm or 0) / 10.0)
+    view = View("unknown", (origin[0], origin[1], origin[0] + crop.shape[1], origin[1] + crop.shape[0]), (scale_cm or 0) / 10.0)
     if scale_cm is None:
-        view.issues.append(f"The {kind} view has no 1 cm ruler, so its pixels cannot be converted to millimetres.")
+        view.issues.append(f"A spine view has no 1 cm ruler, so its pixels cannot be converted to millimetres.")
         return view
     body_level = float(np.percentile(bright, 75))
     mask = gs > 0.65 * body_level
     lab, n = ndi.label(mask)
     if n == 0:
-        view.issues.append(f"No vertebral bodies were found in the {kind} view.")
+        view.issues.append(f"No vertebral bodies were found in this view.")
         return view
     idx = np.arange(1, n + 1)
     areas = ndi.sum(mask, lab, idx)
-    order = [int(i) for i in idx[np.argsort(-areas)] if areas[i - 1] >= MIN_AREA]
+    order = [int(i) for i in idx[np.argsort(-areas)] if areas[i - 1] >= MIN_AREA and _compact(mask, lab, int(i))]
     if len(order) < len(LEVELS):
-        view.issues.append(f"Found {len(order)} vertebral bodies in the {kind} view; {len(LEVELS)} (C2 to S1) are needed.")
+        view.issues.append(f"Found {len(order)} vertebral bodies in this view; {len(LEVELS)} (C2 to S1) are needed.")
         return view
-    keep = order[: len(LEVELS)]
+    keep = order[:40]
     cents = {i: np.array(ndi.center_of_mass(mask, lab, i))[::-1] for i in keep}  # x, y
     keep.sort(key=lambda i: cents[i][1])
+    while len(keep) > len(LEVELS):  # drop whatever does not sit on the line of the spine: soft-tissue blobs, text, markers
+        xs = np.array([cents[i][0] for i in keep])
+        score = np.zeros(len(keep))
+        for k in range(len(keep)):
+            if 0 < k < len(keep) - 1:
+                score[k] = abs(xs[k] - (xs[k - 1] + xs[k + 1]) / 2)
+            elif k == 0:
+                score[k] = abs(xs[0] - (2 * xs[1] - xs[2]))
+            else:
+                score[k] = abs(xs[-1] - (2 * xs[-2] - xs[-3]))
+        keep.pop(int(score.argmax()))
     cs = [cents[i] for i in keep]
     g_fine = ndi.gaussian_filter(g, 0.5)
+    first: list[np.ndarray | None] = []
     for j, i in enumerate(keep):
-        a, b = cs[max(j - 1, 0)], cs[min(j + 1, len(cs) - 1)]
-        down = b - a
+        p, q = cs[max(j - 1, 0)], cs[min(j + 1, len(cs) - 1)]
+        down = q - p
         norm = np.linalg.norm(down)
         if norm == 0:
+            first.append(None)
             continue
         down = down / norm
         if down[1] < 0:
@@ -262,13 +279,17 @@ def _measure_view(crop: np.ndarray, origin: tuple[int, int]) -> View | None:
         comp = lab == i
         edge = comp & ~ndi.binary_erosion(comp)
         ys, xs = np.nonzero(edge)
-        approx = _extreme_quad(np.stack([xs, ys], axis=1).astype(float))
-        ordered = _assign_corners(approx, cs[j], down)
-        if ordered is None:
-            view.issues.append(f"The shape of {LEVELS[j]} could not be read.")
-            continue
-        quad = _refine(g_fine, ordered, cs[j])
-        view.quads[LEVELS[j]] = quad + np.array(origin, dtype=float)
+        first.append(_assign_corners(_extreme_quad(np.stack([xs, ys], axis=1).astype(float)), cs[j], down))
+    view.kind = _kind([_theta(f) for f in first])
+    refined = [_refine(g_fine, f, cs[j]) for j, f in enumerate(first)]
+    th = [_theta(q) for q in refined]
+    for j in range(len(th)):  # one end plate turned far away from its neighbours means a corner was misread
+        nb = [th[k] for k in (j - 1, j + 1) if 0 <= k < len(th)]
+        if abs(_wrap(th[j] - float(np.mean(nb)))) > 30:
+            view.issues.append(f"The corners of {LEVELS[j]} could not be read reliably, so this view was not measured. A clearer or larger image may help.")
+            return view
+    for j, q in enumerate(refined):
+        view.quads[LEVELS[j]] = q + np.array(origin, dtype=float)
     return view
 
 
@@ -344,6 +365,8 @@ def measure(raw: bytes) -> EngineResult:
     measurements: dict[str, float] = {}
     seen: set[str] = set()
     for v in views:
+        if not v.quads:
+            continue
         if v.kind in seen:
             v.issues.append(f"A second {v.kind} view was ignored.")
             continue
